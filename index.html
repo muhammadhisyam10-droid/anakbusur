@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zombie Quiz Defense</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Nosifer&family=Poppins:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-bg: #0f172a;
+            --zombie-color: #4ade80;
+            --player-color: #f87171;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: var(--primary-bg);
+            color: white;
+            overflow: hidden;
+            margin: 0;
+            user-select: none;
+        }
+
+        .font-creepster { font-family: 'Creepster', cursive; }
+        .font-nosifer { font-family: 'Nosifer', cursive; }
+
+        /* Animations */
+        @keyframes zombie-walk {
+            0% { transform: translateX(0) rotate(-2deg); }
+            50% { transform: translateX(5px) rotate(2deg); }
+            100% { transform: translateX(0) rotate(-2deg); }
+        }
+
+        .zombie-anim {
+            animation: zombie-walk 1s infinite ease-in-out;
+        }
+
+        .shake {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        /* UI Elements */
+        .game-canvas {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            background: linear-gradient(rgba(15, 23, 42, 0.8), rgba(15, 23, 42, 0.9)), 
+                        url('https://www.transparenttextures.com/patterns/dark-matter.png');
+        }
+
+        .zombie {
+            position: absolute;
+            transition: left 0.1s linear, top 0.1s linear;
+        }
+
+        .player-base {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100px;
+            height: 100%;
+            background: rgba(248, 113, 113, 0.2);
+            border-right: 4px dashed #f87171;
+        }
+
+        /* 2 Player Split Screen */
+        .split-container {
+            display: flex;
+            width: 100%;
+            height: 100%;
+        }
+
+        .split-lane {
+            flex: 1;
+            position: relative;
+            border: 2px solid #334155;
+            overflow: hidden;
+        }
+
+        .btn-game {
+            transition: all 0.2s;
+            transform: scale(1);
+        }
+        .btn-game:active {
+            transform: scale(0.95);
+        }
+
+        .hidden-screen {
+            display: none !important;
+        }
+
+        /* Custom Scrollbar for list */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-slate-900">
+
+    <!-- Splash Screen -->
+    <div id="splash-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black transition-opacity duration-1000">
+        <h2 class="text-4xl md:text-6xl font-nosifer text-red-600 mb-4 animate-pulse">MEMPERSEMBAHKAN</h2>
+        <p class="text-xl md:text-2xl font-creepster text-white opacity-80">Karya: Pak Guru Creative</p>
+    </div>
+
+    <!-- Title Screen -->
+    <div id="title-screen" class="hidden-screen fixed inset-0 z-40 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
+        <h1 class="text-6xl md:text-8xl font-nosifer text-red-600 drop-shadow-[0_5px_15px_rgba(255,0,0,0.5)] mb-8">
+            ZOMBIE<br>QUIZ DEFENSE
+        </h1>
+        <div class="flex flex-col gap-4 w-full max-w-xs">
+            <button onclick="showMenu()" class="btn-game bg-red-700 hover:bg-red-600 text-white font-bold py-4 px-8 rounded-full border-b-4 border-red-900 text-2xl font-creepster tracking-widest">
+                MASUK ARENA
+            </button>
+            <button onclick="toggleFullScreen()" class="text-slate-400 hover:text-white text-sm">Mode Layar Penuh</button>
+        </div>
+    </div>
+
+    <!-- Menu Pengaturan -->
+    <div id="menu-screen" class="hidden-screen fixed inset-0 z-30 flex flex-col items-center justify-center bg-slate-900 p-6">
+        <div class="bg-slate-800 p-8 rounded-3xl border-2 border-slate-700 w-full max-w-md shadow-2xl">
+            <h2 class="text-3xl font-creepster text-red-500 mb-6 text-center">PERSIAPAN TEMPUR</h2>
+            
+            <div class="mb-6">
+                <label class="block text-slate-400 text-sm mb-2 uppercase tracking-widest">Nama Pahlawan</label>
+                <input type="text" id="player-name" placeholder="Ketik namamu..." class="w-full bg-slate-700 border border-slate-600 rounded-lg py-3 px-4 text-white focus:outline-none focus:ring-2 focus:ring-red-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 mb-8">
+                <button onclick="startGame('solo')" class="btn-game bg-blue-600 hover:bg-blue-500 p-4 rounded-xl flex flex-col items-center gap-2">
+                    <span class="text-3xl">👤</span>
+                    <span class="font-bold">SOLO</span>
+                </button>
+                <button onclick="startGame('duel')" class="btn-game bg-purple-600 hover:bg-purple-500 p-4 rounded-xl flex flex-col items-center gap-2">
+                    <span class="text-3xl">👥</span>
+                    <span class="font-bold">DUEL</span>
+                </button>
+            </div>
+
+            <button onclick="showTitle()" class="text-slate-500 w-full text-center hover:text-slate-300">Kembali</button>
+        </div>
+    </div>
+
+    <!-- Arena Main (Solo) -->
+    <div id="game-arena-solo" class="hidden-screen game-canvas">
+        <!-- HUD -->
+        <div class="absolute top-0 left-0 right-0 p-4 flex justify-between items-center z-20 pointer-events-none">
+            <div class="bg-black/50 p-3 rounded-lg border border-red-500/30">
+                <div class="text-xs text-red-400 uppercase">Nyawa</div>
+                <div id="hp-display" class="text-2xl font-bold text-white">❤️❤️❤️</div>
+            </div>
+            <div class="bg-black/50 p-3 rounded-lg border border-blue-500/30 text-right">
+                <div class="text-xs text-blue-400 uppercase">Skor</div>
+                <div id="score-display" class="text-2xl font-bold text-white">0</div>
+            </div>
+        </div>
+
+        <!-- Navigation -->
+        <div class="absolute bottom-4 left-4 z-20">
+            <button onclick="exitGame()" class="bg-slate-800/80 p-2 rounded-full hover:bg-red-600 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                </svg>
+            </button>
+        </div>
+
+        <div id="zombie-field" class="w-full h-full relative overflow-hidden">
+            <!-- Player representation -->
+            <div class="absolute bottom-10 left-4 text-5xl z-10">🏹</div>
+            <div class="player-base"></div>
+        </div>
+
+        <!-- Answer Panel -->
+        <div class="absolute bottom-0 left-0 right-0 p-4 bg-slate-900/80 backdrop-blur-md border-t border-slate-700 flex flex-wrap justify-center gap-2 z-30">
+            <div id="options-container" class="grid grid-cols-2 md:grid-cols-4 gap-2 w-full max-w-4xl">
+                <!-- Buttons injected by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Arena Main (Duel) -->
+    <div id="game-arena-duel" class="hidden-screen w-full h-screen split-container bg-black">
+        <div id="p1-lane" class="split-lane relative">
+            <div class="absolute top-2 left-2 z-10 text-white font-bold bg-blue-600 px-2 rounded">P1</div>
+            <div id="p1-zombies" class="w-full h-full"></div>
+            <div class="absolute bottom-20 left-0 right-0 px-2 flex flex-col gap-2 z-20" id="p1-options"></div>
+        </div>
+        <div id="p2-lane" class="split-lane relative">
+            <div class="absolute top-2 right-2 z-10 text-white font-bold bg-purple-600 px-2 rounded text-right">P2</div>
+            <div id="p2-zombies" class="w-full h-full"></div>
+            <div class="absolute bottom-20 left-0 right-0 px-2 flex flex-col gap-2 z-20" id="p2-options"></div>
+        </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="over-screen" class="hidden-screen fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
+        <h2 class="text-6xl font-nosifer text-red-600 mb-2">TAMAT</h2>
+        <p id="final-stats" class="text-xl text-slate-300 mb-8"></p>
+        <div class="flex flex-col gap-4 w-full max-w-xs">
+            <button onclick="showMenu()" class="btn-game bg-green-600 hover:bg-green-500 text-white font-bold py-4 px-8 rounded-full text-xl">MAIN LAGI</button>
+            <button onclick="showTitle()" class="text-slate-400">Ke Menu Utama</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * DATA SOAL (Matematika Perkalian)
+         */
+        const QUIZ_DATA = [
+            { q: "2 x 3 = ?", a: "6", opts: ["6", "5", "8", "4"] },
+            { q: "5 x 4 = ?", a: "20", opts: ["15", "20", "25", "30"] },
+            { q: "7 x 2 = ?", a: "14", opts: ["12", "16", "14", "18"] },
+            { q: "8 x 5 = ?", a: "40", opts: ["35", "40", "45", "50"] },
+            { q: "6 x 3 = ?", a: "18", opts: ["12", "18", "21", "15"] },
+            { q: "9 x 2 = ?", a: "18", opts: ["11", "18", "20", "16"] },
+            { q: "4 x 4 = ?", a: "16", opts: ["12", "16", "20", "8"] },
+            { q: "10 x 5 = ?", a: "50", opts: ["100", "50", "15", "60"] },
+            { q: "3 x 7 = ?", a: "21", opts: ["21", "24", "18", "27"] },
+            { q: "6 x 6 = ?", a: "36", opts: ["32", "36", "42", "40"] },
+            { q: "8 x 8 = ?", a: "64", opts: ["56", "64", "72", "60"] },
+            { q: "4 x 9 = ?", a: "36", opts: ["32", "36", "38", "42"] },
+            { q: "12 x 2 = ?", a: "24", opts: ["20", "24", "22", "26"] },
+            { q: "7 x 5 = ?", a: "35", opts: ["30", "35", "40", "25"] },
+            { q: "9 x 9 = ?", a: "81", opts: ["72", "81", "90", "89"] }
+        ];
+
+        /**
+         * GAME STATE
+         */
+        let gameState = {
+            mode: 'solo', // solo | duel
+            playerName: 'Hero',
+            isPaused: false,
+            score: 0,
+            hp: 3,
+            zombies: [],
+            activeQuestion: null,
+            spawnTimer: null,
+            moveInterval: null,
+            level: 1
+        };
+
+        // For Duel Mode
+        let duelState = {
+            p1: { hp: 3, score: 0, zombies: [], activeQ: null },
+            p2: { hp: 3, score: 0, zombies: [], activeQ: null }
+        };
+
+        /**
+         * AUDIO
+         */
+        const audioFiles = {
+            shoot: 'https://raw.githubusercontent.com/polyfloyd/castle-defense/master/assets/sounds/shoot.wav',
+            hit: 'https://raw.githubusercontent.com/polyfloyd/castle-defense/master/assets/sounds/hurt.wav',
+            zombie: 'https://raw.githubusercontent.com/polyfloyd/castle-defense/master/assets/sounds/spawn.wav',
+            fail: 'https://raw.githubusercontent.com/polyfloyd/castle-defense/master/assets/sounds/fail.wav',
+            bgm: 'https://raw.githubusercontent.com/polyfloyd/castle-defense/master/assets/sounds/music.mp3'
+        };
+
+        const sounds = {};
+        Object.entries(audioFiles).forEach(([key, url]) => {
+            sounds[key] = new Audio(url);
+            if (key === 'bgm') {
+                sounds[key].loop = true;
+                sounds[key].volume = 0.3;
+            }
+        });
+
+        function playSfx(key) {
+            if (sounds[key]) {
+                const s = sounds[key].cloneNode();
+                s.play().catch(e => console.log("Audio play blocked"));
+            }
+        }
+
+        /**
+         * UI NAVIGATION
+         */
+        window.onload = () => {
+            setTimeout(() => {
+                const splash = document.getElementById('splash-screen');
+                splash.classList.add('opacity-0');
+                setTimeout(() => {
+                    splash.style.display = 'none';
+                    showTitle();
+                }, 1000);
+            }, 3000);
+        };
+
+        function hideAllScreens() {
+            document.querySelectorAll('div[id$="-screen"], div[id^="game-arena"]').forEach(el => el.classList.add('hidden-screen'));
+        }
+
+        function showTitle() {
+            hideAllScreens();
+            document.getElementById('title-screen').classList.remove('hidden-screen');
+            stopGameLoops();
+        }
+
+        function showMenu() {
+            hideAllScreens();
+            document.getElementById('menu-screen').classList.remove('hidden-screen');
+        }
+
+        function showGameOver(stats) {
+            hideAllScreens();
+            document.getElementById('over-screen').classList.remove('hidden-screen');
+            document.getElementById('final-stats').innerText = stats;
+            stopGameLoops();
+        }
+
+        function exitGame() {
+            if(confirm("Yakin ingin keluar?")) showTitle();
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+
+        /**
+         * GAME LOGIC - SOLO
+         */
+        function startGame(mode) {
+            const nameInput = document.getElementById('player-name').value;
+            gameState.playerName = nameInput || "Hero";
+            gameState.mode = mode;
+            hideAllScreens();
+
+            if (mode === 'solo') {
+                initSoloGame();
+            } else {
+                initDuelGame();
+            }
+            
+            sounds.bgm.play().catch(e => {});
+        }
+
+        function initSoloGame() {
+            document.getElementById('game-arena-solo').classList.remove('hidden-screen');
+            gameState.hp = 3;
+            gameState.score = 0;
+            gameState.zombies = [];
+            document.getElementById('zombie-field').innerHTML = `
+                <div class="absolute bottom-10 left-4 text-5xl z-10">🏹</div>
+                <div class="player-base"></div>
+            `;
+            updateHUD();
+            startSoloLoop();
+        }
+
+        function startSoloLoop() {
+            gameState.spawnTimer = setInterval(() => {
+                spawnZombie('zombie-field', gameState.zombies);
+            }, 3500);
+
+            gameState.moveInterval = setInterval(() => {
+                updateZombiesSolo();
+            }, 50);
+        }
+
+        function stopGameLoops() {
+            clearInterval(gameState.spawnTimer);
+            clearInterval(gameState.moveInterval);
+            sounds.bgm.pause();
+        }
+
+        function spawnZombie(containerId, zombieArray) {
+            const field = document.getElementById(containerId);
+            const quiz = QUIZ_DATA[Math.floor(Math.random() * QUIZ_DATA.length)];
+            
+            const zId = 'z-' + Math.random().toString(36).substr(2, 9);
+            const zEl = document.createElement('div');
+            zEl.id = zId;
+            zEl.className = 'zombie flex flex-col items-center';
+            zEl.style.right = '-100px';
+            zEl.style.top = (20 + Math.random() * 50) + '%';
+            
+            zEl.innerHTML = `
+                <div class="bg-white text-black px-2 py-1 rounded-md text-sm font-bold shadow-lg mb-1 relative border-2 border-slate-900">
+                    ${quiz.q}
+                    <div class="absolute -bottom-2 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] border-t-white"></div>
+                </div>
+                <div class="text-5xl zombie-anim">🧟</div>
+            `;
+            
+            field.appendChild(zEl);
+            
+            const newZombie = {
+                id: zId,
+                el: zEl,
+                pos: 110, // starts from right %
+                speed: 0.2 + (Math.random() * 0.3),
+                answer: quiz.a,
+                options: quiz.opts
+            };
+            
+            zombieArray.push(newZombie);
+            playSfx('zombie');
+            
+            // Re-render buttons based on the oldest zombie
+            if (gameState.mode === 'solo') renderOptions(zombieArray[0]);
+        }
+
+        function updateZombiesSolo() {
+            gameState.zombies.forEach((z, index) => {
+                z.pos -= z.speed;
+                z.el.style.left = z.pos + '%';
+                
+                // If hit base
+                if (z.pos < 5) {
+                    gameState.hp--;
+                    playSfx('hit');
+                    document.body.classList.add('shake');
+                    setTimeout(() => document.body.classList.remove('shake'), 400);
+                    
+                    z.el.remove();
+                    gameState.zombies.splice(index, 1);
+                    updateHUD();
+                    
+                    if (gameState.hp <= 0) {
+                        showGameOver(`Skor Akhir: ${gameState.score}`);
+                    } else if (gameState.zombies.length > 0) {
+                        renderOptions(gameState.zombies[0]);
+                    }
+                }
+            });
+        }
+
+        function renderOptions(zombie) {
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            if (!zombie) return;
+
+            // Shuffle options
+            const shuffled = [...zombie.options].sort(() => Math.random() - 0.5);
+            
+            shuffled.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'bg-slate-700 hover:bg-slate-600 border-b-4 border-slate-900 text-white font-bold py-3 px-2 rounded-xl text-lg transition-transform active:scale-95';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(opt, zombie);
+                container.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(chosen, zombie) {
+            if (chosen === zombie.answer) {
+                playSfx('shoot');
+                gameState.score += 10;
+                
+                // Blast effect
+                zombie.el.innerHTML = '<div class="text-5xl animate-ping">💥</div>';
+                setTimeout(() => zombie.el.remove(), 300);
+                
+                gameState.zombies = gameState.zombies.filter(z => z.id !== zombie.id);
+                updateHUD();
+                
+                // Render next options
+                if (gameState.zombies.length > 0) {
+                    renderOptions(gameState.zombies[0]);
+                } else {
+                    document.getElementById('options-container').innerHTML = '<div class="text-slate-500 italic">Menunggu Zombie Berikutnya...</div>';
+                }
+            } else {
+                playSfx('fail');
+                gameState.score = Math.max(0, gameState.score - 5);
+                updateHUD();
+                // Shake specific button or screen
+                document.getElementById('options-container').classList.add('shake');
+                setTimeout(() => document.getElementById('options-container').classList.remove('shake'), 400);
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('hp-display').innerText = '❤️'.repeat(gameState.hp);
+            document.getElementById('score-display').innerText = gameState.score;
+        }
+
+        /**
+         * GAME LOGIC - DUEL
+         */
+        function initDuelGame() {
+            document.getElementById('game-arena-duel').classList.remove('hidden-screen');
+            duelState = {
+                p1: { hp: 3, score: 0, zombies: [] },
+                p2: { hp: 3, score: 0, zombies: [] }
+            };
+            
+            document.getElementById('p1-zombies').innerHTML = '';
+            document.getElementById('p2-zombies').innerHTML = '';
+            
+            startDuelLoop();
+        }
+
+        function startDuelLoop() {
+            gameState.spawnTimer = setInterval(() => {
+                spawnZombie('p1-zombies', duelState.p1.zombies);
+                spawnZombie('p2-zombies', duelState.p2.zombies);
+                renderDuelOptions('p1');
+                renderDuelOptions('p2');
+            }, 5000);
+
+            gameState.moveInterval = setInterval(() => {
+                updateDuelLane('p1');
+                updateDuelLane('p2');
+            }, 60);
+        }
+
+        function updateDuelLane(pKey) {
+            const lane = duelState[pKey];
+            lane.zombies.forEach((z, index) => {
+                z.pos -= z.speed;
+                z.el.style.left = z.pos + '%';
+                
+                if (z.pos < 5) {
+                    lane.hp--;
+                    playSfx('hit');
+                    z.el.remove();
+                    lane.zombies.splice(index, 1);
+                    
+                    if (lane.hp <= 0) {
+                        const winner = pKey === 'p1' ? 'Pemain 2' : 'Pemain 1';
+                        showGameOver(`PEMENANG: ${winner}\nSkor P1: ${duelState.p1.score} | Skor P2: ${duelState.p2.score}`);
+                    } else {
+                        renderDuelOptions(pKey);
+                    }
+                }
+            });
+        }
+
+        function renderDuelOptions(pKey) {
+            const container = document.getElementById(pKey + '-options');
+            const zombie = duelState[pKey].zombies[0];
+            container.innerHTML = '';
+            
+            if (!zombie) return;
+            
+            const shuffled = [...zombie.options].sort(() => Math.random() - 0.5);
+            shuffled.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = `w-full ${pKey === 'p1' ? 'bg-blue-700' : 'bg-purple-700'} text-white font-bold py-2 rounded-lg text-sm mb-1`;
+                btn.innerText = opt;
+                btn.onclick = () => {
+                    if (opt === zombie.answer) {
+                        playSfx('shoot');
+                        duelState[pKey].score += 10;
+                        zombie.el.remove();
+                        duelState[pKey].zombies.shift();
+                        renderDuelOptions(pKey);
+                    } else {
+                        playSfx('fail');
+                        container.classList.add('shake');
+                        setTimeout(() => container.classList.remove('shake'), 400);
+                    }
+                };
+                container.appendChild(btn);
+            });
+        }
+
+    </script>
+</body>
+</html>
